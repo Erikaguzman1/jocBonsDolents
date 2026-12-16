@@ -1,0 +1,50 @@
+import Data.List
+import Control.Monad -- ap
+import System.Random
+-- stack install random 
+       
+------------------------------------------------------------------------------
+----------------------------  Monad  EstatIO --------------------------------- 
+------------------------------------------------------------------------------
+
+newtype EstatIO s a = EstatIO { execEstatIO :: s -> IO (s, a) }
+
+instance Functor (EstatIO s) where
+    fmap f eiox = EstatIO (\s -> do  -- monad IO
+                                    (estat', res) <- execEstatIO eiox s
+                                    pure (estat', f res))
+    
+
+
+instance Applicative (EstatIO s) where
+    pure a = EstatIO $ \s -> pure (s, a)
+    (<*>) = ap
+
+instance Monad (EstatIO s) where
+    return = pure
+    -- (>>=):: EstatIO s a -> (a -> EstatIO s b) -> EstatIO s b
+    eio >>= k = EstatIO $ \s -> do
+            (estat, valor) <- execEstatIO eio s
+            execEstatIO (k valor) estat
+        
+
+
+-- obtenir l'estat
+obtenirEstatIO :: EstatIO e e
+obtenirEstatIO = EstatIO $ \s -> do
+                pure (s, s)
+
+
+-- canviar l'estat
+canviarEstatIO :: e -> EstatIO e ()
+canviarEstatIO est = EstatIO $ \s -> pure (est, ())
+
+{-
+Utilitzar accions IO en el monad EstatIO :
+Construeix una accio EstatIO que quan s'executi
+produira el valor que produeix l'accio IO a l'entrada 
+-}
+pujarIO :: IO a -> EstatIO b a 
+pujarIO io = EstatIO $ \estat -> do  -- monad IO
+                                  x <- io
+                                  pure (estat, x)
