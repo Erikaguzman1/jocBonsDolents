@@ -1,9 +1,7 @@
-# jocBonsDolents
-Un joc fet amb llenguatge de programació Haskell.
+# Joc dels bons i dolents
 
-##
-Un exercici del laboratori de la assignatura Software per Aplicacions Distribuïdes (SAD), desenvolupada amb el llenguatge Haskell.
-##
+## Un exercici del laboratori de la assignatura Software per Aplicacions Distribuïdes (SAD), desenvolupada amb el llenguatge Haskell.
+
 
 El joc Bons i Dolents és un joc interactiu criptogràfic. L’aplicació crea un número aleatori de quatre dígits
 diferents.
