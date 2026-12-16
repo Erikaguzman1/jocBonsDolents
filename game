@@ -1,0 +1,223 @@
+------------------------------------------------------------------------------
+----------------------------  Estat del Joc  --------------------------------- 
+------------------------------------------------------------------------------
+
+data EstatBD = EBD { secret :: [Integer], 
+                     intentsQueden :: Integer,
+                     jugades :: [[Integer]] }
+
+
+
+------------------------------------------------------------------------------
+-------------------------  Algorismica del Joc  ------------------------------ 
+------------------------------------------------------------------------------
+                  
+
+-- Comprova quants numeros ha posat el jugador en la 
+-- posicio correcta
+numeroBons :: [Integer] -> EstatIO EstatBD Integer
+numeroBons jugada = do
+            estat <- obtenirEstatIO
+            let secreto = secret estat
+            pure (fromIntegral (length [i | (i, z) <- zip jugada secreto, i == z]))
+
+{--
+Numero de digits comuns entre el numero secret i el numero que ha
+entrat el jugador, es a dir, numero de digits que el jugador ha 
+endevinat independentment de si estan a la posicio correcta.
+
+Se suposa que el secret te tots els digits diferents
+i que la jugada tambe te tots els digits diferents
+--}
+numeroComuns :: [Integer] -> EstatIO EstatBD Integer
+numeroComuns jugada = do
+            estat <- obtenirEstatIO
+            let secreto = secret estat
+            pure (fromIntegral (length (intersect jugada secreto)))
+
+
+-- Comprova quants digits ha introduit el jugador en una posicio incorrecta
+-- Observar que es pot implementar fent servir les funcions
+-- numeroBons i numeroComuns
+numeroDolents :: [Integer] -> EstatIO EstatBD Integer
+numeroDolents jugada = do
+                buenos <- numeroBons jugada
+                comuns <- numeroComuns jugada
+                pure (comuns - buenos)
+
+-- Afegeix una jugada a l'estat i DECREMENTA el numero d'intents que queden
+-- El valor que produeix es el numero d'intents que queden
+afegirJugada :: [Integer] -> EstatIO EstatBD Integer
+afegirJugada jugada = do
+             estat <- obtenirEstatIO
+             canviarEstatIO (EBD (secret estat) (intentsQueden estat - 1) (jugada:jugades estat))
+             pure (intentsQueden estat - 1)
+
+{-
+Evalua una jugada i produeix un boela que indica si el joc ha de continuar
+o aquesta es l'ultima jugada.
+Una jugada sera l'ultima si el jugador ha endevinat el secret (en aquest guanya),
+o be si al jugador ja no li queden intents.
+
+-}
+evaluarJugada :: [Integer] -> EstatIO EstatBD  Bool
+evaluarJugada jugada = do
+                bons <- numeroBons jugada
+                dolents <- numeroDolents jugada
+                intents <- afegirJugada jugada
+
+                estat <- obtenirEstatIO
+                if length (secret estat) == fromIntegral bons
+                    then do
+                        pujarIO (putStrLn ("Has guanyat!"))
+                        pujarIO(putStrLn ("Numero secret: " ++ show (secret estat)))
+                        pujarIO(putStrLn (""))
+                        mostrarResultats "Jugades previes:"
+                        pure False
+                else if intentsQueden estat == 0 
+                    then do
+                        pujarIO (putStrLn ("Has perdut!"))
+                        pujarIO(putStrLn ("Numero secret: " ++ show (secret estat)))
+                        pujarIO(putStrLn (""))
+                        mostrarResultats "Jugades previes:"
+                        pure False
+                else do
+                    pujarIO (putStrLn ("Bons : " ++ show bons ++ " -- Dolents : " ++ show dolents ++ " -- Queden " ++ show intents ++ " intents"))
+                    pujarIO(putStrLn (""))
+                    pujarIO (putStrLn ("Seguir jugant"))
+                    pujarIO(putStrLn (""))
+                    mostrarResultats "Jugades previes:"
+                    pujarIO(putStrLn (""))
+                    pujarIO(putStrLn (""))
+                    pure True
+
+
+
+{-
+Accio que un cop s'executa mostra per pantalla l'String que te com a parametre
+i tambe mostra totes les jugades previes que el jugador ha fet
+-}
+mostrarResultats :: String -> EstatIO EstatBD  ()
+mostrarResultats missatge = do
+                    pujarIO (putStrLn missatge)
+                    estat <- obtenirEstatIO
+                    pujarIO (mostrarLlistaLlistes (jugades estat))
+
+------------------------------------------------------------------------------
+-----------------------  Interaccio amb l'usuari  ---------------------------- 
+------------------------------------------------------------------------------
+
+
+
+-- Produeix True si la llista de digits enters te mida 4
+-- i tots els digits son diferents
+validarLListaDigits :: [Integer] -> EstatIO EstatBD Bool
+validarLListaDigits entrada = do
+                        pure (length entrada == 4 && totsDiferents entrada)
+
+{--
+Obte un numero del jugador consistent en una llista de digits diferents 
+de longitud 4. Si el numero que entra el jugador no es aixi, s'indicara 
+al jugador que el numero es dolent i que n'entri un altre
+--}
+obtenirJugada :: EstatIO EstatBD [Integer]
+obtenirJugada = do 
+        pujarIO (putStr "Entra jugada: ")
+        entrada <- pujarIO (getLine)
+        pujarIO (putStrLn(""))
+        if not (all isDigit entrada)
+            then do
+                pujarIO (putStrLn "Jugada no valida")
+                obtenirJugada
+            else do
+                let 
+                    digits = strEnter entrada
+                
+                resposta <- validarLListaDigits digits
+
+                if resposta == False
+                    then do
+                        pujarIO (putStrLn "Jugada no valida")
+                        obtenirJugada
+                else 
+                    pure digits
+
+
+{--
+Obte una jugada valida i l'avalua. Aquestes accions es van repetint
+fins que evaluarJugada produeix False.
+--}
+bucleJugar :: EstatIO EstatBD ()
+bucleJugar = do 
+    jugada <- obtenirJugada
+    resposta <- evaluarJugada jugada
+    if resposta == True
+        then bucleJugar
+        else 
+            pure ()
+
+
+{--
+El joc consisteix en generar aleatoriament  un secret inicial que es un numero 
+de 4 xifres diferents. Posar aquest numero en l'estat del joc i demanar al 
+jugador que jugui 
+--}
+joc :: EstatIO EstatBD ()
+joc = do
+    secretInicial <- pujarIO generarSecret
+    canviarEstatIO secretInicial
+    bucleJugar
+
+
+
+
+jugar :: IO (EstatBD, () )
+jugar = execEstatIO joc (EBD [] 0 [])
+
+
+
+
+
+------------------------------------------------------------------------------
+------------------------  Generar numero secret ------------------------------ 
+------------------------------------------------------------------------------
+
+
+generarSecret :: IO EstatBD
+generarSecret = do
+  num <- randomRIO(1023, 9678)
+  if totsDiferents (enterAllista num)
+     then
+       return $ EBD (enterAllista num) 10 []
+     else
+       generarSecret
+
+
+------------------------------------------------------------------------------
+-----------------------------  Funcions utils -------------------------------- 
+------------------------------------------------------------------------------
+
+
+-- retorna cert si tots els digits son diferents
+-- nub :: Eq a => [a] -> [a]
+-- nub treu els duplicats d'una llista
+totsDiferents :: [Integer] -> Bool
+totsDiferents xs = nub xs == xs
+
+
+-- converteix una llista de caracters numerics
+-- a una llista de numeros
+-- read :: Read a => String -> a
+-- (:[]) :: a -> [a]
+strEnter :: String -> [Integer]
+strEnter = map (read . (:[]))
+
+-- converteix un numero enter a una llista dels
+-- seus digits
+enterAllista :: Integer -> [Integer]
+enterAllista 0 = []
+enterAllista num = enterAllista (num `div` 10) ++ [num `mod` 10]
+
+-- Mostra una llista de llistes, una llista a cada linia
+mostrarLlistaLlistes :: Show a => [[a]] -> IO ()
+mostrarLlistaLlistes  =  (mapM_ print)  
